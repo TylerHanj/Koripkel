@@ -1,4 +1,4 @@
-# Объезд
+# Koripkel
 
 1. Установите Node.js 20.6 или новее.
 2. `npm install`
