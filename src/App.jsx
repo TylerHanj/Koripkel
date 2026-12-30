@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import MapView from './components/MapView';
+import Tickets from './components/Tickets';
+import { loadTickets } from './services/tickets';
 import { geocode, routes, findDetour, isBlocked, distance } from './services/geo';
 import { loadClosures, demoClosure } from './services/closures';
 import { loadTrips, saveTrips, clearTrips, addPoint, frequentRoutes } from './services/history';
@@ -18,6 +20,28 @@ export default function App() {
   const [status, setStatus] = useState('Введите город, чтобы увидеть перекрытия.');
   const [busy, setBusy] = useState(false);
   const notified = useRef(new Set());
+  const [open, setOpen] = useState(true);
+  const [tab, setTab] = useState('list');
+  const [tickets, setTickets] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const [draft, setDraft] = useState(null);
+
+  const refresh = () => loadTickets().then(setTickets).catch((e) => setStatus(`Тикеты не загрузились: ${e.message}`));
+  useEffect(() => {
+    refresh();
+    const id = setInterval(refresh, 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  const pending = useMemo(() => tickets.filter((t) => t.status === 'pending'), [tickets]);
+  const all = useMemo(() => [...closures, ...tickets.filter((t) => t.status === 'approved')
+    .map((t) => ({ id: t.id, street: t.title, reason: 'Сообщение пользователя, подтверждено', until: t.ends_on, line: t.line }))],
+    [closures, tickets]);
+
+  function openTicket(t) {
+    setOpen(true); setTab('tickets'); setSelected(t.id); setFocus({ line: t.line });
+  }
 
   const frequent = useMemo(() => (consent ? frequentRoutes(trips) : []), [consent, trips]);
 
@@ -53,6 +77,17 @@ export default function App() {
 
   // два клика по карте: маршрут, который пользователь ездит часто
   async function pick(point) {
+    if (draft) {
+      if (draft.length >= 2) return;
+      const next = [...draft, point];
+      setDraft(next);
+      if (next.length === 2) {
+        const [road] = await routes(next).catch(() => []);
+        if (!road) { setStatus('Участок не построен, выберите другие точки.'); return setDraft([]); }
+        setDraft(Object.assign([...next], { line: road.line }));
+      }
+      return;
+    }
     if (!consent) return setStatus('Чтобы отмечать маршруты, включите согласие.');
     if (picked.length === 0) { setPicked([point]); return setStatus('Теперь отметьте конец маршрута.'); }
     const start = picked[0];
@@ -92,7 +127,7 @@ export default function App() {
     let cancelled = false;
     (async () => {
       const found = [];
-      const exact = closures.filter((c) => !c.approx);
+      const exact = all.filter((c) => !c.approx);
       const lines = [];
       for (const route of frequent) {
         const hits = exact.filter((c) => isBlocked(route.line, c.line));
@@ -115,12 +150,13 @@ export default function App() {
       setDetours(lines);
     })();
     return () => { cancelled = true; };
-  }, [frequent, closures]);
+  }, [frequent, all]);
 
   return (
-    <div className="app">
+    <div className={open ? 'app' : 'app closed'}>
+      <button type="button" className="toggle" onClick={() => setOpen(!open)}>{open ? 'Скрыть панель' : 'Открыть панель'}</button>
       <aside>
-        <h1>Koripkel</h1>
+        <h1>Объезд</h1>
         <form onSubmit={search}>
           <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Ваш город" aria-label="Ваш город" />
           <button disabled={busy}>{busy ? 'Ищу…' : 'Найти'}</button>
@@ -135,15 +171,29 @@ export default function App() {
         </label>
         {consent && <p>Частых маршрутов: {frequent.length}. Добавить вручную: два клика по карте.</p>}
 
-        <ul>
-          {closures.map((c) => <li key={c.id}><b>{c.street}</b><br />{c.reason}{c.approx && ' (участок приблизительный)'}</li>)}
-        </ul>
+        <nav>
+          <button type="button" className={tab === 'list' ? '' : 'secondary'} onClick={() => setTab('list')}>Перекрытия ({all.length})</button>
+          <button type="button" className={tab === 'tickets' ? '' : 'secondary'} onClick={() => setTab('tickets')}>Предложенные ({pending.length})</button>
+        </nav>
+        {tab === 'list' && (
+          <ul>
+            {all.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="link" onClick={() => setFocus({ line: c.line })}>{c.street}</button>
+                <br />{c.reason}{c.approx && ' (участок приблизительный)'}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div hidden={tab !== 'tickets'}>
+          <Tickets tickets={tickets} selected={selected} onSelect={openTicket} draft={draft} onDraft={setDraft} onChange={refresh} />
+        </div>
 
         <button type="button" className="secondary" onClick={demo}>Показать демо-перекрытие</button>
         <p className="legend"><i className="red" />закрыто <i className="green" />объезд <i className="blue" />ваш маршрут</p>
         <small>Данные из новостей собраны ИИ и могут быть неточными. Следите за дорожными знаками.</small>
       </aside>
-      <MapView center={center} closures={closures} frequent={frequent} detours={detours} picked={picked} onClick={pick} />
+      <MapView focus={focus} pending={pending} draft={draft} onTicket={openTicket} center={center} closures={all} frequent={frequent} detours={detours} picked={picked} onClick={pick} />
     </div>
   );
 }

@@ -20,3 +20,16 @@ li { padding: 10px 0; border-bottom: 1px solid #d1d5db; }
   .map { grid-row: 1; }
   aside { border-right: 0; border-top: 6px solid #ffcc00; }
 }
+
+aside { padding-top: 64px; }
+.toggle { position: fixed; top: 10px; left: 10px; z-index: 1100; }
+.app.closed { grid-template-columns: 1fr; grid-template-rows: 100dvh; height: 100dvh; }
+.app.closed aside { display: none; }
+.app.closed .map { margin: 0; }
+.leaflet-top.leaflet-left { top: 56px; }
+nav { display: flex; gap: 6px; margin: 16px 0; }
+nav button { flex: 1; padding: 8px 4px; font-size: 13px; }
+button.link { padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; }
+.ticket { padding: 10px 0; border-bottom: 1px solid #d1d5db; }
+.ticket input { width: 100%; margin-bottom: 8px; font: inherit; }
+.ticket img, .ticket video { max-width: 100%; margin-bottom: 8px; }
