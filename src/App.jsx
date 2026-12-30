@@ -154,7 +154,10 @@ export default function App() {
 
   return (
     <div className={open ? 'app' : 'app closed'}>
-      <button type="button" className="toggle" onClick={() => setOpen(!open)}>{open ? 'Скрыть панель' : 'Открыть панель'}</button>
+      <button type="button" className="toggle" onClick={() => setOpen(!open)}
+        aria-label={open ? 'Скрыть панель' : 'Открыть панель'} title={open ? 'Скрыть панель' : 'Открыть панель'}>
+        {open ? '‹' : '›'}
+      </button>
       <aside>
         <h1>Объезд</h1>
         <form onSubmit={search}>
